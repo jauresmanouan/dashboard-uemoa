@@ -3,6 +3,7 @@
 Entrées  : data/data_valide.xlsx, chiffres validés :
              feuille « Destination »  effectif et % par pays africain, total Afrique, total tous pays
              feuilles « Aucun » et « Superieur »  % sans instruction / de niveau supérieur par pays
+             feuille « Niv_Inst_GRAPH »  répartition (%) sur les six niveaux, pour les barres empilées
            Les indicateurs reprennent tels quels les chiffres de ces feuilles, sans recalcul.
            data/Pays_Monde.shp, fond de carte
            modele.html, la page web avec le marqueur à remplacer par les données
@@ -18,7 +19,7 @@ import unicodedata
 import geopandas as gpd
 import openpyxl
 from shapely.geometry import Point, MultiPolygon
-from dashboard import ISO, COURT
+from dashboard import ISO, COURT, NIV
 
 CRS = "ESRI:102022"     # projection Albers Afrique : surfaces respectées
 W = 1000                # largeur du dessin SVG, en unités du viewBox
@@ -38,10 +39,11 @@ def cle(nom):
 def lire_valide(src=SOURCE):
     """Lit les chiffres validés.
 
-    Renvoie (eff, part, aucun, sup, total_afrique, total_monde) :
+    Renvoie (eff, part, aucun, sup, prof, total_afrique, total_monde) :
       eff, part  {clé pays: effectif} et {clé pays: %}, feuille « Destination » (lignes jusqu'à « TOTAL »)
       aucun      {clé pays: % sans instruction}, feuille « Aucun »
       sup        {clé pays: % de niveau supérieur}, feuille « Superieur »
+      prof       {clé pays: {niveau: %}}, feuille « Niv_Inst_GRAPH » (niveaux dans l'ordre de NIV)
       total_afrique  ligne « TOTAL » ; total_monde  la cellule sous ce total (tous pays de destination)
     """
     wb = openpyxl.load_workbook(src, data_only=True)
@@ -59,7 +61,9 @@ def lire_valide(src=SOURCE):
         """Feuille à deux colonnes (pays, %) -> {clé pays: %}."""
         return {cle(nom): v for nom, v in wb[feuille].iter_rows(min_row=2, values_only=True) if nom}
 
-    return eff, part, colonne("Aucun"), colonne("Superieur"), total_af, total_monde
+    prof = {cle(r[1]): dict(zip(NIV, r[2:8]))
+            for r in wb["Niv_Inst_GRAPH"].iter_rows(min_row=3, values_only=True) if r[1]}
+    return eff, part, colonne("Aucun"), colonne("Superieur"), prof, total_af, total_monde
 
 
 def chemin(geom, f):
@@ -84,11 +88,12 @@ def construire():
     viewBox  taille du dessin [largeur, hauteur]
     dakar    position de Dakar dans le dessin (départ des flèches)
     pays     pays africains avec émigrants : nom, n (effectif validé), poids (% des départs vers l'Afrique),
-             aucun (% partis sans instruction, None si pas de profil), d (contour), c (arrivée des flèches)
+             aucun / sup (% sans instruction / de niveau supérieur), profil (% sur les six niveaux),
+             None si le pays est absent de la feuille, d (contour), c (arrivée des flèches)
     fond     pays sans émigrant déclaré, et le Sénégal (sen = True)
     kpi      les quatre indicateurs clés, en %
     """
-    eff, part, aucun, sup, TA, T = lire_valide()
+    eff, part, aucun, sup, prof, TA, T = lire_valide()
     assert TA == sum(eff.values()), "la somme des pays ne retombe pas sur la ligne TOTAL"
 
     # Fond de carte : le .prj annonce UTM 30N alors que les coordonnées sont en degrés, on impose WGS84.
@@ -121,7 +126,9 @@ def construire():
             pays.append({"nom": COURT.get(p, p).replace("Ethiopie", "Éthiopie"),
                          "n": eff[k],
                          "poids": round(part[k], 2),
-                         "aucun": round(aucun[k], 1) if k in aucun else None,
+                         "aucun": round(aucun[k], 1) if k in aucun else None,     # feuille Aucun
+                         "sup": round(sup[k], 1) if k in sup else None,           # feuille Superieur
+                         "profil": {n: round(v, 1) for n, v in prof[k].items()} if k in prof else None,
                          "d": chemin(geom, f), "c": [round(c[0], 1), round(c[1], 1)]})
         else:
             fond.append({"nom": "Sénégal" if iso == "SEN" else r.CNTRY_NAME,
@@ -129,7 +136,7 @@ def construire():
 
     return {
         "viewBox": [W, round(H, 1)], "dakar": [round(v, 1) for v in f(dk.x, dk.y)],
-        "pays": pays, "fond": fond,
+        "pays": pays, "fond": fond, "niveaux": NIV,
         "kpi": {"partAfrique": 100 * TA / T,                         # Destination : émigrants vivant en Afrique
                 "marocMauritanie": part["maroc"] + part["mauritanie"],  # Destination : colonne %
                 "supMaroc": sup["maroc"],                            # Superieur : Maroc
