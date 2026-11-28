@@ -149,14 +149,14 @@ const cache = () => tip.style.opacity = 0;
    ===================================================================================== */
 const K = D.kpi;
 $("#kpis").innerHTML = [
-  ["Destination",      K.partAfrique,     "des émigrants sénégalais vivent dans un autre pays africain", "var(--flux)"],
-  ["Sans instruction", K.aucunAfrique,    "des émigrants partis en Afrique n'ont aucune instruction",   "var(--baie)"],
-  ["Concentration",    K.marocMauritanie, "des départs vers l'Afrique vont au Maroc ou en Mauritanie",  "var(--flux)"],
-  ["Diplômés",         K.supMaroc,        "des diplômés du supérieur partis en Afrique sont au Maroc",  "var(--sarc)"],
+  ["Destination",   K.partAfrique,     "des émigrants sénégalais vivent dans un autre pays africain",   "var(--flux)"],
+  ["Concentration", K.marocMauritanie, "des départs vers l'Afrique vont au Maroc ou en Mauritanie",    "var(--flux)"],
+  ["Maroc",         K.supMaroc,        "des émigrants partis au Maroc ont un niveau supérieur",        "var(--sarc)"],
+  ["Mauritanie",    K.aucunMauritanie, "des émigrants partis en Mauritanie n'ont aucune instruction",  "var(--baie)"],
 ].map(([theme, v, texte, c]) => `
   <div class="card kpi" style="--a:${c}">
     <div class="theme">${theme}</div>
-    <div class="row"><b>${pc(v)}</b><span>${texte}</span></div>
+    <div class="row"><b>${pc(v, 1)}</b><span>${texte}</span></div>
     <div class="gauge"><i style="width:${v}%"></i></div>
   </div>`).join("");
 
