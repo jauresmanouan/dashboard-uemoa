@@ -111,14 +111,14 @@ footer{color:var(--ink2);font-size:12px;margin-top:16px}
   </div>
 </section>
 
-<footer>Source : ANSD, RGPH-5 (2023), émigrants déclarés par les ménages, effectifs pondérés. Fond de carte : frontières antérieures à 2011.</footer>
+<footer>Source : ANSD, RGPH-5 (2023), émigrants déclarés par les ménages, chiffres validés (data_valide.xlsx). Fond de carte : frontières antérieures à 2011.</footer>
 </div>
 <div id="tip" role="tooltip"></div>
 
 <script>
 /* =====================================================================================
    Données injectées par donnees_web.py (voir sa fonction construire() pour le détail) :
-   D.viewBox, D.dakar, D.pays [{nom, n, poids, aucun, ok, d, c}], D.fond [{nom, d, sen}], D.kpi
+   D.viewBox, D.dakar, D.pays [{nom, n, poids, aucun, d, c}], D.fond [{nom, d, sen}], D.kpi
    ===================================================================================== */
 const D = __DATA__;
 
@@ -163,8 +163,8 @@ $("#kpis").innerHTML = [
 /* =====================================================================================
    2. CARTE
    ===================================================================================== */
-// Classes du nombre d'émigrants (effectif pondéré) : < 10, 10-29, 30-99, 100-299, 300-999, ≥ 1000.
-const BINS = [10, 30, 100, 300, 1000], RAMP = ["r0", "r1", "r2", "r3", "r4", "r5"];
+// Classes du nombre d'émigrants (effectifs validés, data_valide.xlsx) : < 50, 50-99, 100-499, 500-999, 1 000-4 999, ≥ 5 000.
+const BINS = [50, 100, 500, 1000, 5000], RAMP = ["r0", "r1", "r2", "r3", "r4", "r5"];
 const classe = v => v < BINS[0] ? 0 : v < BINS[1] ? 1 : v < BINS[2] ? 2 : v < BINS[3] ? 3 : v < BINS[4] ? 4 : 5;
 
 const svg = $("#map");
@@ -188,7 +188,7 @@ D.pays.forEach(p => {
   const e = el("path", {d:p.d, class:"pays", "fill-rule":"evenodd",
                         fill:`var(--${RAMP[classe(p.n)]})`}, g);
   e.addEventListener("mousemove", ev => montre(ev,
-    `<b>${p.nom}</b><br>${Math.round(p.n).toLocaleString("fr-FR")} émigrants<br>${pc(p.poids, 1)} des départs vers l'Afrique`));
+    `<b>${p.nom}</b><br>${p.n.toLocaleString("fr-FR")} émigrants<br>${pc(p.poids, 1)} des départs vers l'Afrique`));
   e.addEventListener("mouseleave", cache);
   chemins[p.nom] = e;
 });
@@ -223,7 +223,7 @@ etiquette("Dakar", [dx, dy], [-9, -9, "end"]);
 
 // Légende (en HTML, sous la carte : elle ne bouge pas avec le zoom).
 $("#legend").innerHTML = "<span style='color:var(--ink)'>Nombre d'émigrants :</span>" +
-  ["moins de 10", "10 à 29", "30 à 99", "100 à 299", "300 à 999", "1 000 et plus"].map((t, i) => `<span><i style="background:var(--${RAMP[i]})"></i>${t}</span>`).join("") +
+  ["moins de 50", "50 à 99", "100 à 499", "500 à 999", "1 000 à 4 999", "5 000 et plus"].map((t, i) => `<span><i style="background:var(--${RAMP[i]})"></i>${t}</span>`).join("") +
   "<span><i style='background:var(--neutre)'></i>aucun émigrant déclaré</span>";
 
 /* ---------- Zoom et déplacement ----------
