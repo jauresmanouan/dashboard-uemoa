@@ -20,6 +20,7 @@
    --sarc : vert-bleu ; --r0..--r5 : classes de la carte (nombre d'émigrants). */
 :root{
   --bg:#ECEEF1; --card:#FFFFFF; --line:#D9DDE3; --ink:#1E2430; --ink2:#5B6270; --track:#E6E9ED;
+  --fleche-a:#FF9F1C; --fleche-b:#F25C05;   /* dégradé orange vif des flèches (départ -> arrivée) */
   --flux:#2457A6; --baie:#B85C38; --sarc:#247A6B; --neutre:#E3E6EA; --sen:#FFFFFF;
   --r0:#E8F1FB; --r1:#C6DAF1; --r2:#9BC0E4; --r3:#649CCC; --r4:#2F6FB3; --r5:#1A4D8C;
   --font:"Poppins",Helvetica,Arial,sans-serif;
@@ -215,8 +216,8 @@ const svg = $("#map");
 const [VW, VH] = D.viewBox;
 const defs = el("defs", {}, svg);
 const grad = el("linearGradient", {id:"arrowGrad", x1:"0%", y1:"0%", x2:"100%", y2:"100%"}, defs);
-el("stop", {offset:"0%", "stop-color":"#7C3AED"}, grad);
-el("stop", {offset:"100%", "stop-color":"#2563EB"}, grad);
+el("stop", {offset:"0%", style:"stop-color:var(--fleche-a)"}, grad);     // couleurs prises dans la charte (:root)
+el("stop", {offset:"100%", style:"stop-color:var(--fleche-b)"}, grad);
 const g = el("g", {}, svg);                  // tout le dessin, déplacé par le zoom
 const chemins = {};                          // nom du pays -> son tracé (pour le surligner depuis les barres)
 
