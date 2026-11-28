@@ -94,6 +94,11 @@ h1{font-size:clamp(24px,3.2vw,36px);line-height:1.1;margin:0 0 6px}
 .wl div{display:flex;align-items:baseline;gap:10px;padding:2px 0;font-size:14px}
 .wl b{font-size:24px;font-weight:600;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
 
+/* Curseur main (pointeur) sur tout ce qui réagit au survol : pays, barres, profils, carrés.
+   Pendant un glisser sur la carte, la main fermée reprend le dessus. */
+#map path.pays,#map path.fond,.bars .t,.prof .stack,.waffle div,.zoom button{cursor:pointer}
+#map.drag path{cursor:grabbing}
+
 footer{color:var(--ink2);font-size:12px;margin-top:16px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12.5px;padding:7px 10px;border-radius:7px;opacity:0;z-index:9;max-width:230px}
 
