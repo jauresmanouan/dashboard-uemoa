@@ -1,0 +1,309 @@
+<!doctype html>
+<!--
+  Tableau de bord web : émigration sénégalaise vers l'Afrique (RGPH-5, 2023).
+  Ce fichier est un modèle : donnees_web.py remplace le marqueur de la ligne « const D = »
+  par les données JSON et écrit dashboard.html. Ouvrir dashboard.html, pas ce fichier.
+  Trois blocs : quatre indicateurs clés, la carte des flux (zoomable), les dix premières destinations.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Émigration sénégalaise en Afrique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ---------- Charte argent & blanc ----------
+   Fond gris argent, cartes blanches, typographie Poppins.
+   --flux : bleu des flèches et des barres ; --baie : terracotta « sans instruction » ;
+   --sarc : vert-bleu ; --r0..--r5 : classes de la carte (nombre d'émigrants). */
+:root{
+  --bg:#ECEEF1; --card:#FFFFFF; --line:#D9DDE3; --ink:#1E2430; --ink2:#5B6270; --track:#E6E9ED;
+  --flux:#2457A6; --baie:#B85C38; --sarc:#247A6B; --neutre:#E3E6EA; --sen:#FFFFFF;
+  --r0:#E8F1FB; --r1:#C6DAF1; --r2:#9BC0E4; --r3:#649CCC; --r4:#2F6FB3; --r5:#1A4D8C;
+  --font:"Poppins",Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+h1,.card h2,.kpi b{font-weight:600}
+.page{max-width:1320px;margin:0 auto;padding:28px 16px 32px}
+h1{font-size:clamp(24px,3.2vw,36px);line-height:1.1;margin:0 0 6px}
+.sub{color:var(--ink2);margin:0 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0}
+.card h2{font-size:17px;margin:0 0 2px}
+.note{font-size:13px;color:var(--ink2);margin:0 0 12px}
+
+/* ---------- Indicateurs : intitulé, chiffre + phrase côte à côte, jauge ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.kpi{display:flex;flex-direction:column;gap:10px}
+.kpi .theme{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--a)}
+.kpi .row{display:flex;align-items:center;gap:14px}
+.kpi b{font-size:clamp(30px,3vw,40px);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--ink2);line-height:1.35}
+.gauge{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin-top:auto}
+.gauge i{display:block;height:100%;background:var(--a);border-radius:3px}
+
+/* ---------- Grille : carte à gauche, barres à droite ---------- */
+.grid{display:grid;grid-template-columns:7fr 5fr;gap:14px;align-items:start}   /* chaque carte garde sa hauteur */
+
+/* ---------- Carte ---------- */
+.mapbox{position:relative;border-radius:10px;overflow:hidden}
+#map{width:100%;height:auto;display:block;cursor:grab;touch-action:none;user-select:none}
+#map.drag{cursor:grabbing}
+/* non-scaling-stroke : frontières d'épaisseur constante quel que soit le zoom.
+   Textes divisés par --k (pixels écran par unité SVG, calculé en JS) : taille constante à l'écran. */
+#map path.pays,#map path.fond{stroke:var(--card);stroke-width:.8;vector-effect:non-scaling-stroke}
+#map path.fond{fill:var(--neutre)}
+#map path.sen{fill:var(--sen);stroke:var(--line);stroke-width:1.2}
+#map path.pays:hover,#map path.pays.on{stroke:var(--ink);stroke-width:1.8}
+#map .flux{fill:none;stroke:url(#arrowGrad);stroke-linecap:round;opacity:.9;pointer-events:none}
+#map .tete{fill:url(#arrowGrad);opacity:.9;pointer-events:none}
+#map text{font-size:calc(12.5px / var(--k,1));font-weight:500;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:calc(4px / var(--k,1));stroke-linejoin:round;pointer-events:none}
+.zoom{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:4px}
+.zoom button{width:32px;height:32px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;font:inherit;font-size:17px;cursor:pointer}
+.zoom button:hover{background:var(--bg)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2);margin-top:10px;align-items:center}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+
+/* ---------- Diagramme en barres ---------- */
+.bars{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;font-size:14px}
+.bars .n{text-align:right}
+.bars .t{display:flex;align-items:center;gap:8px;height:24px}
+.bars .t div{height:100%;background:var(--flux);border-radius:0 4px 4px 0}
+.bars .t:hover div{background:var(--baie)}
+.bars .t span{font-variant-numeric:tabular-nums;color:var(--ink2);font-size:13px}
+
+footer{color:var(--ink2);font-size:12px;margin-top:16px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12.5px;padding:7px 10px;border-radius:7px;opacity:0;z-index:9;max-width:230px}
+
+/* Tablette : carte et barres empilées ; téléphone : une seule colonne partout. */
+@media (max-width:980px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.kpis{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Émigration sénégalaise vers l'Afrique</h1>
+<p class="sub">Où partent les émigrants sénégalais sur le continent, et avec quel niveau d'instruction.</p>
+
+<section class="kpis" id="kpis"></section>
+
+<section class="grid">
+  <div class="card">
+    <h2>Les flux de Dakar vers le continent</h2>
+    <p class="note">Épaisseur des flèches : poids dans l'émigration vers l'Afrique · couleur : nombre d'émigrants</p>
+    <div class="mapbox">
+      <svg id="map" role="img" aria-label="Carte des flux d'émigrants sénégalais vers les pays d'Afrique"></svg>
+      <div class="zoom">
+        <button id="zin" type="button" aria-label="Zoomer">+</button>
+        <button id="zout" type="button" aria-label="Dézoomer">−</button>
+        <button id="zreset" type="button" aria-label="Vue d'ensemble">⟲</button>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="card">
+    <h2>Dix premières destinations africaines</h2>
+    <p class="note">Part des émigrants partis vers un pays africain</p>
+    <div class="bars" id="bars"></div>
+  </div>
+</section>
+
+<footer>Source : ANSD, RGPH-5 (2023), émigrants déclarés par les ménages, effectifs pondérés. Fond de carte : frontières antérieures à 2011.</footer>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+/* =====================================================================================
+   Données injectées par donnees_web.py (voir sa fonction construire() pour le détail) :
+   D.viewBox, D.dakar, D.pays [{nom, n, poids, aucun, ok, d, c}], D.fond [{nom, d, sen}], D.kpi
+   ===================================================================================== */
+const D = __DATA__;
+
+/* ---------- Utilitaires ---------- */
+const $ = s => document.querySelector(s);
+const pc = (x, n = 0) => x.toLocaleString("fr-FR", {minimumFractionDigits:n, maximumFractionDigits:n}) + " %";
+const NS = "http://www.w3.org/2000/svg";
+/** Crée un élément SVG avec ses attributs et l'ajoute à parent. */
+const el = (tag, attrs, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+};
+
+/* Infobulle unique, placée sous le curseur sans déborder à droite de la fenêtre. */
+const tip = $("#tip");
+const montre = (ev, html) => {
+  tip.innerHTML = html; tip.style.opacity = 1;
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = ev.clientY + 14 + "px";
+};
+const cache = () => tip.style.opacity = 0;
+
+/* =====================================================================================
+   1. INDICATEURS CLÉS
+   Chaque carte : intitulé, chiffre, phrase, jauge remplie à la valeur du chiffre.
+   ===================================================================================== */
+const K = D.kpi;
+$("#kpis").innerHTML = [
+  ["Destination",      K.partAfrique,     "des émigrants sénégalais vivent dans un autre pays africain", "var(--flux)"],
+  ["Sans instruction", K.aucunAfrique,    "des émigrants partis en Afrique n'ont aucune instruction",   "var(--baie)"],
+  ["Concentration",    K.marocMauritanie, "des départs vers l'Afrique vont au Maroc ou en Mauritanie",  "var(--flux)"],
+  ["Diplômés",         K.supMaroc,        "des diplômés du supérieur partis en Afrique sont au Maroc",  "var(--sarc)"],
+].map(([theme, v, texte, c]) => `
+  <div class="card kpi" style="--a:${c}">
+    <div class="theme">${theme}</div>
+    <div class="row"><b>${pc(v)}</b><span>${texte}</span></div>
+    <div class="gauge"><i style="width:${v}%"></i></div>
+  </div>`).join("");
+
+/* =====================================================================================
+   2. CARTE
+   ===================================================================================== */
+// Classes du nombre d'émigrants (effectif pondéré) : < 10, 10-29, 30-99, 100-299, 300-999, ≥ 1000.
+const BINS = [10, 30, 100, 300, 1000], RAMP = ["r0", "r1", "r2", "r3", "r4", "r5"];
+const classe = v => v < BINS[0] ? 0 : v < BINS[1] ? 1 : v < BINS[2] ? 2 : v < BINS[3] ? 3 : v < BINS[4] ? 4 : 5;
+
+const svg = $("#map");
+const [VW, VH] = D.viewBox;
+const defs = el("defs", {}, svg);
+const grad = el("linearGradient", {id:"arrowGrad", x1:"0%", y1:"0%", x2:"100%", y2:"100%"}, defs);
+el("stop", {offset:"0%", "stop-color":"#7C3AED"}, grad);
+el("stop", {offset:"100%", "stop-color":"#2563EB"}, grad);
+const g = el("g", {}, svg);                  // tout le dessin, déplacé par le zoom
+const chemins = {};                          // nom du pays -> son tracé (pour le surligner depuis les barres)
+
+// Pays sans émigrant déclaré (gris) et Sénégal (foncé).
+D.fond.forEach(f => {
+  const e = el("path", {d:f.d, class:"fond" + (f.sen ? " sen" : ""), "fill-rule":"evenodd"}, g);
+  e.addEventListener("mousemove", ev => montre(ev, `<b>${f.nom}</b>${f.sen ? "" : "<br>aucun émigrant déclaré"}`));
+  e.addEventListener("mouseleave", cache);
+});
+
+// Pays de destination : couleur selon le nombre d'émigrants (peu importe l'instruction).
+D.pays.forEach(p => {
+  const e = el("path", {d:p.d, class:"pays", "fill-rule":"evenodd",
+                        fill:`var(--${RAMP[classe(p.n)]})`}, g);
+  e.addEventListener("mousemove", ev => montre(ev,
+    `<b>${p.nom}</b><br>${Math.round(p.n).toLocaleString("fr-FR")} émigrants<br>${pc(p.poids, 1)} des départs vers l'Afrique`));
+  e.addEventListener("mouseleave", cache);
+  chemins[p.nom] = e;
+});
+
+// Flèches Dakar -> pays pesant au moins 0,5 %, de la plus fine à la plus épaisse (les grosses dessus).
+const [dx, dy] = D.dakar;
+D.pays.filter(p => p.poids >= 0.5).sort((a, b) => a.poids - b.poids).forEach(p => {
+  const [cx, cy] = p.c, w = 0.8 + p.poids * 0.62;          // épaisseur proportionnelle au poids
+  // Bézier quadratique : point de contrôle décalé perpendiculairement au segment,
+  // vers le haut pour les pays au nord de Dakar, vers le bas pour ceux au sud.
+  const k = 0.2 * (cy < dy ? -1 : 1);
+  const qx = (dx + cx) / 2 - (cy - dy) * k, qy = (dy + cy) / 2 + (cx - dx) * k;
+  // Pointe triangulaire orientée selon la tangente finale ; la tige s'arrête à sa base (bx, by).
+  const ang = Math.atan2(cy - qy, cx - qx), h = 6 + w * 1.4, hw = 3.5 + w * 0.9;
+  const bx = cx - Math.cos(ang) * h, by = cy - Math.sin(ang) * h;
+  el("path", {d:`M${dx},${dy} Q${qx},${qy} ${bx},${by}`, class:"flux", "stroke-width":w}, g);
+  el("polygon", {class:"tete", points:`${cx},${cy} ${bx - Math.sin(ang) * hw},${by + Math.cos(ang) * hw} ${bx + Math.sin(ang) * hw},${by - Math.cos(ang) * hw}`}, g);
+});
+
+// Étiquettes des pays pesant au moins 2 %, et de Dakar. On garde [texte, ancrage, décalage en px]
+// pour les replacer à chaque zoom : le décalage reste constant à l'écran.
+const labels = [];
+const etiquette = (txt, [x, y], dec) => {
+  const t = el("text", {"text-anchor":dec[2]}, g);
+  t.textContent = txt;
+  labels.push([t, [x, y], dec]);
+};
+D.pays.filter(p => p.poids >= 2).forEach(p =>
+  etiquette(`${p.nom} ${pc(p.poids)}`, p.c, {Guinée:[-8, 16, "end"], Gabon:[-8, 16, "end"]}[p.nom] || [8, 14, "start"]));
+el("circle", {cx:dx, cy:dy, r:5, fill:"var(--card)", stroke:"var(--ink)", "stroke-width":2, "vector-effect":"non-scaling-stroke"}, g);
+etiquette("Dakar", [dx, dy], [-9, -9, "end"]);
+
+// Légende (en HTML, sous la carte : elle ne bouge pas avec le zoom).
+$("#legend").innerHTML = "<span style='color:var(--ink)'>Nombre d'émigrants :</span>" +
+  ["moins de 10", "10 à 29", "30 à 99", "100 à 299", "300 à 999", "1 000 et plus"].map((t, i) => `<span><i style="background:var(--${RAMP[i]})"></i>${t}</span>`).join("") +
+  "<span><i style='background:var(--neutre)'></i>aucun émigrant déclaré</span>";
+
+/* ---------- Zoom et déplacement ----------
+   On ne transforme pas les tracés : on change la fenêtre visible du SVG (viewBox = [x, y, largeur, hauteur]).
+   Zoomer = rétrécir la fenêtre ; se déplacer = la translater. */
+const VB0 = [0, 0, VW, VH];                  // vue d'ensemble
+let vb = [...VB0];                           // vue courante
+
+/** Applique la vue courante, puis remet textes et étiquettes à taille constante à l'écran. */
+function appliquer(){
+  svg.setAttribute("viewBox", vb.join(" "));
+  const z = svg.getScreenCTM()?.a || 1;      // pixels écran par unité SVG
+  svg.style.setProperty("--k", z);
+  labels.forEach(([t, [x, y], [ox, oy]]) => { t.setAttribute("x", x + ox / z); t.setAttribute("y", y + oy / z); });
+}
+
+/** Empêche la fenêtre de sortir de la carte. */
+function borner(){
+  vb[0] = Math.min(Math.max(vb[0], 0), VW - vb[2]);
+  vb[1] = Math.min(Math.max(vb[1], 0), VH - vb[3]);
+}
+
+/** Zoom d'un facteur f (> 1 avant, < 1 arrière) autour du point (cx, cy), qui reste fixe à l'écran.
+    Limites : de la vue entière à 12 fois plus près. Par défaut, autour du centre (boutons). */
+function zoomer(f, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2){
+  const w = Math.min(VW, Math.max(VW / 12, vb[2] / f)), r = w / vb[2];
+  vb = [cx - (cx - vb[0]) * r, cy - (cy - vb[1]) * r, w, vb[3] * r];
+  borner(); appliquer();
+}
+
+/** Position écran (souris, doigt) -> coordonnées SVG. */
+const versSvg = ev => {
+  const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
+  return p.matrixTransform(svg.getScreenCTM().inverse());
+};
+
+svg.addEventListener("wheel", ev => { ev.preventDefault(); const p = versSvg(ev); zoomer(Math.exp(-ev.deltaY * 0.0015), p.x, p.y); }, {passive:false});
+svg.addEventListener("dblclick", ev => { const p = versSvg(ev); zoomer(2, p.x, p.y); });
+$("#zin").onclick = () => zoomer(1.6);
+$("#zout").onclick = () => zoomer(1 / 1.6);
+$("#zreset").onclick = () => { vb = [...VB0]; appliquer(); };
+
+// Souris et tactile (Pointer Events) : un pointeur déplace la carte, deux doigts zooment
+// selon l'évolution de leur écart (pinch = écart précédent, 0 en début de geste).
+const pts = new Map(); let pinch = 0;
+svg.addEventListener("pointerdown", ev => { svg.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, ev); svg.classList.add("drag"); cache(); });
+svg.addEventListener("pointermove", ev => {
+  if (!pts.has(ev.pointerId)) return;
+  const prev = pts.get(ev.pointerId); pts.set(ev.pointerId, ev);
+  if (pts.size === 1) {
+    const s = vb[2] / svg.getBoundingClientRect().width;     // unités SVG par pixel écran
+    vb[0] -= (ev.clientX - prev.clientX) * s; vb[1] -= (ev.clientY - prev.clientY) * s;
+    borner(); appliquer();
+  } else if (pts.size === 2) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (pinch) { const p = versSvg({clientX:(a.clientX + b.clientX) / 2, clientY:(a.clientY + b.clientY) / 2}); zoomer(d / pinch, p.x, p.y); }
+    pinch = d;
+  }
+});
+const lacher = ev => { pts.delete(ev.pointerId); pinch = 0; if (!pts.size) svg.classList.remove("drag"); };
+svg.addEventListener("pointerup", lacher);
+svg.addEventListener("pointercancel", lacher);
+addEventListener("resize", appliquer);
+appliquer();
+
+/* =====================================================================================
+   3. DIAGRAMME EN BARRES : dix premières destinations africaines
+   La plus longue barre occupe 85 % de la largeur pour laisser la valeur à droite.
+   Survoler une barre surligne le pays sur la carte.
+   ===================================================================================== */
+const top10 = [...D.pays].sort((a, b) => b.poids - a.poids).slice(0, 10);
+const max = top10[0].poids;
+$("#bars").innerHTML = top10.map(p => `
+  <span class="n">${p.nom}</span>
+  <div class="t" data-nom="${p.nom}"><div style="width:${p.poids / max * 85}%"></div><span>${pc(p.poids, 1)}</span></div>`).join("");
+document.querySelectorAll(".bars .t").forEach(b => {
+  const pays = chemins[b.dataset.nom];
+  b.onmouseenter = () => pays.classList.add("on");
+  b.onmouseleave = () => pays.classList.remove("on");
+});
+</script>
+</body>
+</html>
