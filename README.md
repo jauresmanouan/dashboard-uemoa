@@ -8,7 +8,9 @@ Deux sorties à partir des mêmes données :
 
 Notes :
 
-- Données : `data/instruction.xlsx` (ANSD, RGPH-5 2023, niveau d'instruction au départ par pays de destination).
+- Données de la version web : `data/data_valide.xlsx` (chiffres validés : feuille `Destination` pour les
+  effectifs, feuille `Niv_Inst_GRAPH` pour les profils d'instruction).
+- Données du PNG : `data/instruction.xlsx` (ANSD, RGPH-5 2023, effectifs pondérés par pays et niveau d'instruction).
 - Fond de carte : `data/Pays_Monde.shp` (copie de GIS_DATA ; son .prj annonce UTM 30N alors que les
   coordonnées sont en degrés : le script impose WGS84). Frontières antérieures à 2011.
 - Dépendances : matplotlib, geopandas, openpyxl.
