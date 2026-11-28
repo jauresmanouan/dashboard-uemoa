@@ -45,7 +45,11 @@ h1{font-size:clamp(24px,3.2vw,36px);line-height:1.1;margin:0 0 6px}
 .gauge i{display:block;height:100%;background:var(--a);border-radius:3px}
 
 /* ---------- Grille : carte à gauche, barres à droite ---------- */
-.grid{display:grid;grid-template-columns:7fr 5fr;gap:14px;align-items:start}   /* chaque carte garde sa hauteur */
+.grid{display:grid;grid-template-columns:7fr 5fr;gap:14px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.col .card:last-child{flex:1;display:flex;flex-direction:column}       /* la gaufre comble la hauteur restante */
+.col .wbox{flex:1}
+.full{margin-top:14px}
 
 /* ---------- Carte ---------- */
 .mapbox{position:relative;border-radius:10px;overflow:hidden}
@@ -74,6 +78,22 @@ h1{font-size:clamp(24px,3.2vw,36px);line-height:1.1;margin:0 0 6px}
 .bars .t:hover div{background:var(--baie)}
 .bars .t span{font-variant-numeric:tabular-nums;color:var(--ink2);font-size:13px}
 
+/* ---------- Profils (barres empilées) et gaufre, comme sur le PNG ---------- */
+/* Couleur de chaque niveau d'instruction : baie pour « aucun », bleus de plus en plus foncés ensuite. */
+:root{--c-Aucun:var(--baie);--c-Elementaire:var(--r1);--c-Moyen:var(--r2);--c-Secondaire:var(--r3);--c-Supérieur:var(--r5);--c-NSP:#CDD2D8}
+.prof{display:grid;grid-template-columns:auto 1fr 44px;gap:10px 14px;max-width:1100px;align-items:center;font-size:14px}
+.prof .n{text-align:right}
+.prof .w{font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.stack{display:flex;height:26px;border-radius:4px;overflow:hidden}
+.stack div{border-right:1px solid var(--card)}
+.stack div:first-child{color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:flex-end;padding-right:6px}
+.axe{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink2);border-top:1px solid var(--line);padding-top:4px}
+.wbox{display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center;padding:8px 0}
+.waffle{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;width:min(100%,240px)}
+.waffle div{aspect-ratio:1;border-radius:3px}
+.wl div{display:flex;align-items:baseline;gap:10px;padding:2px 0;font-size:14px}
+.wl b{font-size:24px;font-weight:600;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+
 footer{color:var(--ink2);font-size:12px;margin-top:16px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12.5px;padding:7px 10px;border-radius:7px;opacity:0;z-index:9;max-width:230px}
 
@@ -89,6 +109,7 @@ footer{color:var(--ink2);font-size:12px;margin-top:16px}
 
 <section class="kpis" id="kpis"></section>
 
+<!-- Haut : la carte à gauche ; à droite, une colonne qui empile le top 10 et la gaufre. -->
 <section class="grid">
   <div class="card">
     <h2>Les flux de Dakar vers le continent</h2>
@@ -104,10 +125,28 @@ footer{color:var(--ink2);font-size:12px;margin-top:16px}
     <div class="legend" id="legend"></div>
   </div>
 
+  <div class="col">
+    <div class="card">
+      <h2>Dix premières destinations africaines</h2>
+      <p class="note">Part des émigrants partis vers un pays africain</p>
+      <div class="bars" id="bars"></div>
+    </div>
+
+    <div class="card">
+      <h2>Sur 100 partis en Afrique</h2>
+      <p class="note">Où vont-ils ? Un carré = un émigrant sur cent</p>
+      <div class="wbox"><div class="waffle" id="waffle" role="img" aria-label="Gaufre : répartition de 100 émigrants par destination"></div><div class="wl" id="wl"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- Bas : les profils d'instruction sur toute la largeur. -->
+<section class="full">
   <div class="card">
-    <h2>Dix premières destinations africaines</h2>
-    <p class="note">Part des émigrants partis vers un pays africain</p>
-    <div class="bars" id="bars"></div>
+    <h2>Deux profils selon la destination</h2>
+    <p class="note">Niveau d'instruction des huit premières destinations, de la plus à la moins « sans instruction » · à droite : poids dans les départs vers l'Afrique</p>
+    <div class="prof" id="prof"></div>
+    <div class="legend" id="nivleg"></div>
   </div>
 </section>
 
@@ -118,7 +157,7 @@ footer{color:var(--ink2);font-size:12px;margin-top:16px}
 <script>
 /* =====================================================================================
    Données injectées par donnees_web.py (voir sa fonction construire() pour le détail) :
-   D.viewBox, D.dakar, D.pays [{nom, n, poids, aucun, d, c}], D.fond [{nom, d, sen}], D.kpi
+   D.viewBox, D.dakar, D.pays [{nom, n, poids, aucun, sup, profil, d, c}], D.niveaux, D.fond [{nom, d, sen}], D.kpi
    ===================================================================================== */
 const D = __DATA__;
 
@@ -300,6 +339,45 @@ $("#bars").innerHTML = top10.map(p => `
   <span class="n">${p.nom}</span>
   <div class="t" data-nom="${p.nom}"><div style="width:${p.poids / max * 85}%"></div><span>${pc(p.poids, 1)}</span></div>`).join("");
 document.querySelectorAll(".bars .t").forEach(b => {
+  const pays = chemins[b.dataset.nom];
+  b.onmouseenter = () => pays.classList.add("on");
+  b.onmouseleave = () => pays.classList.remove("on");
+});
+
+/* =====================================================================================
+   4. DEUX PROFILS SELON LA DESTINATION (barres empilées à 100 %, comme sur le PNG)
+   Huit premières destinations ayant un profil (feuille Niv_Inst_GRAPH), triées de la plus
+   à la moins « sans instruction ». Le chiffre « Aucun » est écrit dans la barre, le poids à droite.
+   ===================================================================================== */
+const LIB = {Aucun:"Aucun", Elementaire:"Élémentaire", Moyen:"Moyen", Secondaire:"Secondaire", "Supérieur":"Supérieur", NSP:"Non déclaré"};
+const NIV = D.niveaux;
+const huit = top10.filter(p => p.profil).slice(0, 8).sort((a, b) => b.profil.Aucun - a.profil.Aucun);
+$("#prof").innerHTML = huit.map(p => `
+  <span class="n">${p.nom}</span>
+  <div class="stack" data-nom="${p.nom}">${NIV.map((k, i) =>
+    `<div style="width:${p.profil[k]}%;background:var(--c-${k})" title="${LIB[k]} : ${pc(p.profil[k], 1)}">${i === 0 ? Math.round(p.profil[k]) : ""}</div>`).join("")}</div>
+  <span class="w">${pc(p.poids)}</span>`).join("") +
+  `<span></span><div class="axe"><span>0</span><span>25</span><span>50</span><span>75</span><span>100 %</span></div><span></span>`;
+$("#nivleg").innerHTML = NIV.map(k => `<span><i style="background:var(--c-${k})"></i>${LIB[k]}</span>`).join("");
+
+/* =====================================================================================
+   5. GAUFRE : sur 100 émigrants partis en Afrique, combien par destination
+   Cinq premières destinations puis « autres pays ». Arrondi au plus fort reste pour tomber
+   exactement sur 100 carrés. Teintes de la carte, de la plus foncée à la plus claire.
+   ===================================================================================== */
+const tri = [...D.pays].sort((a, b) => b.poids - a.poids);
+const groupes = [...tri.slice(0, 5).map((p, i) => ({nom:p.nom, v:p.poids, c:`var(--${RAMP[5 - i]})`})),
+                 {nom:"autres pays", v:100 - tri.slice(0, 5).reduce((s, p) => s + p.poids, 0), c:"var(--neutre)"}];
+groupes.forEach(g => { g.nb = Math.floor(g.v); g.reste = g.v - g.nb; });
+let manque = 100 - groupes.reduce((s, g) => s + g.nb, 0);
+[...groupes].sort((a, b) => b.reste - a.reste).slice(0, manque).forEach(g => g.nb++);
+$("#waffle").innerHTML = groupes.flatMap(g => Array(g.nb).fill(`<div style="background:${g.c}" title="${g.nom}"></div>`)).join("");
+// Chiffres en couleur du groupe ; les teintes trop pâles pour du texte passent en gris foncé.
+$("#wl").innerHTML = groupes.map((g, i) =>
+  `<div><b style="color:${i < 3 ? g.c : "var(--ink2)"}">${g.nb}</b>${g.nom}</div>`).join("");
+
+/* Survoler une barre de profil surligne aussi le pays sur la carte. */
+document.querySelectorAll(".prof .stack").forEach(b => {
   const pays = chemins[b.dataset.nom];
   b.onmouseenter = () => pays.classList.add("on");
   b.onmouseleave = () => pays.classList.remove("on");
